@@ -158,8 +158,12 @@ const Tauchgang = (() => {
       if (pts.length >= n || s === 13){
         const depthOf = ([x, y]) => (y - SURF) / (seabed(x) - SURF);
         const target = [null, 0, 0.3, 0.55, 0.8][z];
-        if (z === 0) pts.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-        else pts.sort((a, b) => Math.abs(depthOf(a) - target) - Math.abs(depthOf(b) - target) || a[0] - b[0]);
+        // möglichst mittig in der Zone und in der passenden Tiefe
+        const cx = (x1 + x2) / 2, zw = x2 - x1;
+        const cost = z === 0
+          ? p => (p[1] - SURF) / (H - SURF) + 0.6 * Math.abs(p[0] - cx) / zw
+          : p => Math.abs(depthOf(p) - target) + 0.6 * Math.abs(p[0] - cx) / zw;
+        pts.sort((a, b) => cost(a) - cost(b) || a[0] - b[0]);
         const chosen = pts.slice(0, n).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
         return {pts: chosen, r: Math.max(5, Math.min(10, s / 2 - 2))};
       }
@@ -178,33 +182,51 @@ const Tauchgang = (() => {
     }
     return pos;
   }
+  // Punkte werden über cx/cy bewegt (nicht über CSS-Transform): so sitzen sie
+  // in jedem Browser und auch eingebettet (iframe) an der richtigen Stelle.
+  let anim = null;
   function updateDots(){
     const g = root.querySelector('[data-id="dots"]');
     const cur = model.rounds[sel].people;
     const pos = layout(cur);
     const ids = new Set(); model.rounds.forEach(r => r.people.forEach((_, id) => ids.add(id)));
     const existing = new Map(); g.querySelectorAll("circle").forEach(c => existing.set(c.dataset.k, c));
+    const moves = [];
     ids.forEach(id => {
       const key = String(hash(id));
       let c = existing.get(key);
+      const p = pos.get(id);
       if (!c){
-        c = el("circle", {r:10, cx:0, cy:0, class:"dot", fill:"#FFFFFF", stroke:"#15294D", "stroke-width":2.5});
-        c.dataset.k = key; c.style.opacity = 0;
-        const p = pos.get(id) || [W / 2, SURF, 10];
-        c.style.transform = `translate(${p[0]}px, ${p[1]}px)`;
+        const start = p || [W / 2, SURF, 10];
+        c = el("circle", {r:start[2], cx:start[0], cy:start[1], fill:"#FFFFFF", stroke:"#15294D", "stroke-width":2.5});
+        c.dataset.k = key;
+        c.style.opacity = 0;
+        c.style.transition = "opacity .7s ease";
         g.appendChild(c);
       }
       existing.delete(key);
-      if (cur.has(id)){
-        const z = cur.get(id), p = pos.get(id);
-        c.style.transform = `translate(${p[0]}px, ${p[1]}px)`;
+      if (p){
+        const z = cur.get(id);
+        moves.push({c, x0:+c.getAttribute("cx"), y0:+c.getAttribute("cy"), x1:p[0], y1:p[1]});
         c.setAttribute("r", p[2]);
-        c.style.opacity = 1;
         c.setAttribute("stroke", z === 4 ? "#FFFFFF" : "#15294D");
         c.setAttribute("fill", z === 4 ? "#7CC95F" : "#FFFFFF");
+        c.style.opacity = 1;
       } else c.style.opacity = 0;
     });
     existing.forEach(c => c.remove());
+    if (anim) cancelAnimationFrame(anim);
+    const t0 = performance.now(), dur = 1100;
+    const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+    const step = now => {
+      const t = Math.min(1, (now - t0) / dur), e = ease(t);
+      moves.forEach(m => {
+        m.c.setAttribute("cx", (m.x0 + (m.x1 - m.x0) * e).toFixed(1));
+        m.c.setAttribute("cy", (m.y0 + (m.y1 - m.y0) * e).toFixed(1));
+      });
+      anim = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    anim = requestAnimationFrame(step);
     const empty = root.querySelector('[data-id="empty"]');
     empty.textContent = cur.size ? "" : "In dieser Runde gibt es keine auswertbaren Antworten.";
     empty.setAttribute("opacity", cur.size ? 0 : 1);
