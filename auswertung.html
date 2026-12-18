@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tauchgang – Auswertung</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <span class="eyebrow">Fobi-Reihe · Tauchgang</span><span class="adminbar">Auswertung</span>
+  <h1>Ergebnisse auswerten</h1>
+  <p class="lead">Hier lädst du die Moodle-Ergebnisse aller Runden, prüfst die Vorschau und erzeugst die Datei <b>ergebnisse.json</b> für die Kollegium-Seite.</p>
+
+  <!-- 1. Dateien laden -->
+  <section class="card" aria-labelledby="h-load">
+    <h2 id="h-load">1 · CSV-Dateien laden</h2>
+    <div class="drop" id="drop">
+      <div class="txt">
+        <h3>CSV-Dateien aus Moodle hierher ziehen</h3>
+        <p>Immer alle Runden zusammen laden, eine Datei pro Runde.</p>
+      </div>
+      <div class="acts">
+        <label class="btn primary">Dateien wählen<input type="file" id="files" accept=".csv,text/csv,text/plain" multiple></label>
+        <button type="button" id="demo">Beispieldaten</button>
+        <button type="button" id="reset" class="hidden">Alles zurücksetzen</button>
+      </div>
+    </div>
+    <div class="privacy">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="none" stroke="#12807C" stroke-width="2"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#12807C" stroke-width="2"/></svg>
+      <p>Die CSV-Dateien werden nur in deinem Browser ausgewertet und nirgends hochgeladen. Die Codewörter landen nicht in ergebnisse.json: Jede Person bekommt dort eine zufällige Nummer, die bei jedem Export neu gewürfelt wird.</p>
+    </div>
+  </section>
+
+  <!-- 2. Runden und Spalten -->
+  <section class="card white hidden" id="setup" aria-labelledby="h-setup">
+    <div class="setup">
+      <div>
+        <h2 id="h-setup">2 · Runden prüfen</h2>
+        <p class="muted" style="margin-bottom:10px;">Namen anklicken und ändern – so erscheinen sie auch auf der Kollegium-Seite. Mit den Pfeilen ordnest du die Runden.</p>
+        <ol class="rounds" id="rounds"></ol>
+      </div>
+      <div class="map">
+        <h2>Spalten</h2>
+        <p class="muted">Werden automatisch erkannt. Nur ändern, wenn etwas nicht stimmt.</p>
+        <label for="colCode">Codewort</label><select id="colCode"></select>
+        <label for="colPersona">Persona</label><select id="colPersona"></select>
+        <label for="colRelief">Entlastung (optional)</label><select id="colRelief"></select>
+        <div id="warnings"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Vorschau -->
+  <h2 class="hidden" id="h-prev" style="margin-top:32px;">3 · Vorschau – so sieht es das Kollegium</h2>
+  <div id="tauchgang" class="hidden"></div>
+
+  <!-- 4. Veröffentlichen -->
+  <section class="card white hidden" id="export" aria-labelledby="h-exp">
+    <h2 id="h-exp">4 · Für das Kollegium bereitstellen</h2>
+    <div class="export">
+      <div class="txt">
+        <ol>
+          <li><b>ergebnisse.json herunterladen.</b></li>
+          <li>In deinem GitHub-Repository die alte <b>ergebnisse.json</b> durch die neue ersetzen (Add file → Upload files → Commit).</li>
+          <li>Nach ein bis zwei Minuten zeigt die Kollegium-Seite die neuen Ergebnisse.</li>
+        </ol>
+      </div>
+      <button type="button" class="primary" id="download">ergebnisse.json herunterladen</button>
+    </div>
+  </section>
+
+  <details>
+    <summary>So richtest du die Umfrage in Moodle ein</summary>
+    <ol>
+      <li>Lege im Moodle-Kurs eine Aktivität <b>Feedback</b> an. Unter <b>Fragen und Einträge</b>: <b>Anonym</b>.</li>
+      <li>Frage 1 – <b>Kurze Textantwort</b>, z.&nbsp;B. „Dein Codewort“. Bildungsregel im Fragetext: erster Buchstabe vom Vornamen deiner Mutter + Tag deines Geburtstags + letzter Buchstabe deines Geburtsorts (Beispiel: M14N).</li>
+      <li>Frage 2 – <b>Multiple Choice (eine Antwort)</b>, z.&nbsp;B. „Welche Persona passt gerade zu dir?“ mit den Antworten: Uli – am Ufer, Sasha – Kanufahrer, Aylin – Schnorchlerin, Malik – Taucher, Ronja – U-Boot-Kapitänin.</li>
+      <li>Optional: deine Evaluationsfragen, z.&nbsp;B. „Hast du das Gefühl, dass die Fobi dir deine Arbeit erleichtert?“ als Multiple Choice. Die wählst du hier unter „Entlastung“ aus.</li>
+      <li>Für jede Runde eine eigene Feedback-Aktivität nutzen (die erste einfach duplizieren). Anonyme Antworten haben kein Datum, deshalb ist eine Datei pro Runde nötig.</li>
+      <li>Nach der Runde: Feedback öffnen → <b>Antworten anzeigen</b> → unter der Tabelle <b>Herunterladen als CSV</b>.</li>
+    </ol>
+  </details>
+
+  <footer>Tauchgang · Auswertung · läuft komplett im Browser, ohne externe Dienste.</footer>
+</main>
+
+<script src="tauchgang.js"></script>
+<script>
+"use strict";
+
+const NONE = "__none__";
+const state = {
+  rounds: [],              // {label, fileName, headers:[], rows:[[...]]}
+  colCode: null, colPersona: null, colRelief: NONE,
+  ids: new Map()           // Codewort -> zufällige Nummer (nur in dieser Sitzung)
+};
+const $ = id => document.getElementById(id);
+const esc = Tauchgang.escapeHTML;
+
+/* ---------- CSV ---------- */
+function detectDelimiter(text){
+  const firstLine = text.split(/\r?\n/).find(l => l.trim() !== "") || "";
+  const counts = {";":0, ",":0, "\t":0};
+  let inQ = false;
+  for (const ch of firstLine){
+    if (ch === '"') inQ = !inQ;
+    else if (!inQ && ch in counts) counts[ch]++;
+  }
+  const best = Object.entries(counts).sort((a,b) => b[1]-a[1])[0];
+  return best[1] > 0 ? best[0] : ",";
+}
+function parseCSV(text){
+  text = text.replace(/^\uFEFF/, "");
+  const d = detectDelimiter(text);
+  const rows = []; let row = [], field = "", inQ = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (inQ){
+      if (ch === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === d){ row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r"){
+      if (ch === "\r" && text[i+1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some(c => c.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  row.push(field);
+  if (row.some(c => c.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+/* ---------- Spalten erkennen ---------- */
+const normCode = v => String(v || "").toUpperCase().replace(/[^A-Z0-9ÄÖÜß]/g, "");
+function allHeaders(){
+  const seen = [];
+  state.rounds.forEach(r => r.headers.forEach(h => { if (!seen.includes(h)) seen.push(h); }));
+  return seen;
+}
+function columnValues(header){
+  const vals = [];
+  state.rounds.forEach(r => { const i = r.headers.indexOf(header); if (i >= 0) r.rows.forEach(row => vals.push(row[i])); });
+  return vals;
+}
+function autoDetect(){
+  const headers = allHeaders();
+  let best = null, bestScore = 0;
+  headers.forEach(h => {
+    const vals = columnValues(h).filter(v => String(v || "").trim() !== "");
+    if (!vals.length) return;
+    const score = vals.filter(v => Tauchgang.personaIndex(v) >= 0).length / vals.length;
+    if (score > bestScore){ bestScore = score; best = h; }
+  });
+  state.colPersona = best;
+  let code = headers.find(h => /code/i.test(h) && h !== best);
+  if (!code){
+    let s2 = -1;
+    headers.forEach(h => {
+      if (h === best || /^(antwort|response|nr|nummer|id|#)/i.test(h.trim())) return;
+      const vals = columnValues(h).map(v => String(v || "").trim()).filter(Boolean);
+      if (!vals.length) return;
+      const short = vals.filter(v => v.length >= 2 && v.length <= 16).length / vals.length;
+      const uniq = new Set(vals.map(normCode)).size / vals.length;
+      const sc = short * 0.5 + uniq * 0.5;
+      if (sc > s2){ s2 = sc; code = h; }
+    });
+  }
+  state.colCode = code || null;
+  state.colRelief = headers.find(h => /(entlast|erleichter)/i.test(h)) || NONE;
+}
+
+/* ---------- Auswerten ---------- */
+function idFor(code){
+  if (!state.ids.has(code)){
+    const a = new Uint32Array(2); crypto.getRandomValues(a);
+    state.ids.set(code, a[0].toString(36) + a[1].toString(36));
+  }
+  return state.ids.get(code);
+}
+function roundData(r){
+  const ic = r.headers.indexOf(state.colCode);
+  const ip = r.headers.indexOf(state.colPersona);
+  const ir = state.colRelief === NONE ? -1 : r.headers.indexOf(state.colRelief);
+  const people = new Map(), relief = [];
+  let unknown = 0, noCode = 0, dup = 0;
+  r.rows.forEach(row => {
+    const z = ip >= 0 ? Tauchgang.personaIndex(row[ip]) : -1;
+    const c = ic >= 0 ? normCode(row[ic]) : "";
+    if (ir >= 0 && String(row[ir] || "").trim()) relief.push(String(row[ir]).trim());
+    if (z < 0){ unknown++; return; }
+    if (!c){ noCode++; return; }
+    const id = idFor(c);
+    if (people.has(id)) dup++;
+    people.set(id, z);
+  });
+  return {people, relief, unknown, noCode, dup};
+}
+function likert(v){
+  const t = String(v).toLowerCase();
+  if (/eher nicht|eher nein/.test(t)) return 1;
+  if (/gar nicht|überhaupt nicht|nicht zu|^nein/.test(t)) return 0;
+  if (/teils|teilweise|weder|mittel/.test(t)) return 2;
+  if (/eher zu|eher ja/.test(t)) return 3;
+  if (/trifft zu|voll|^ja/.test(t)) return 4;
+  return null;
+}
+function buildRelief(data){
+  if (state.colRelief === NONE) return null;
+  const freq = new Map();
+  data.forEach(d => d.relief.forEach(v => freq.set(v, (freq.get(v) || 0) + 1)));
+  if (!freq.size) return null;
+  let cats = [...freq.keys()], ordinal = false;
+  const num = v => { const m = String(v).match(/-?\d+/); return m ? +m[0] : null; };
+  if (cats.every(c => likert(c) !== null)){ cats.sort((a,b) => likert(a) - likert(b)); ordinal = true; }
+  else if (cats.every(c => num(c) !== null)){ cats.sort((a,b) => num(a) - num(b)); ordinal = true; }
+  let other = false;
+  if (cats.length > 6){
+    const top = [...freq.entries()].sort((a,b) => b[1]-a[1]).slice(0,5).map(e => e[0]);
+    cats = cats.filter(c => top.includes(c)); other = true; ordinal = false;
+  }
+  const labels = other ? [...cats, "Sonstiges"] : cats;
+  const counts = data.map(d => {
+    const c = labels.map(() => 0);
+    d.relief.forEach(v => { const k = cats.indexOf(v); c[k >= 0 ? k : labels.length - 1]++; });
+    return c;
+  });
+  return {question: state.colRelief, cats: labels, ordinal, counts};
+}
+function buildModel(){
+  const data = state.rounds.map(roundData);
+  return {
+    data,
+    model: {
+      rounds: state.rounds.map((r, i) => ({label: r.label, people: data[i].people})),
+      relief: buildRelief(data)
+    }
+  };
+}
+
+/* ---------- Oberfläche ---------- */
+function fillSelect(sel, value, optional){
+  const headers = allHeaders();
+  sel.innerHTML = (optional ? `<option value="${NONE}">– keine –</option>` : "") +
+    headers.map(h => `<option value="${esc(h)}">${esc(h || "(ohne Überschrift)")}</option>`).join("");
+  sel.value = value == null ? (optional ? NONE : headers[0] || "") : value;
+}
+function renderRounds(){
+  const ol = $("rounds"); ol.innerHTML = "";
+  state.rounds.forEach((r, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="no">${i+1}</span>
+      <input type="text" value="${esc(r.label)}" aria-label="Name von Runde ${i+1}">
+      <span class="meta">${esc(r.fileName)} · ${r.rows.length} Zeilen</span>
+      <button type="button" class="small" data-a="up" aria-label="nach oben" ${i===0?"disabled":""}>↑</button>
+      <button type="button" class="small" data-a="down" aria-label="nach unten" ${i===state.rounds.length-1?"disabled":""}>↓</button>
+      <button type="button" class="small" data-a="del" aria-label="Runde entfernen">✕</button>`;
+    li.querySelector("input").addEventListener("change", e => { r.label = e.target.value.trim() || `Runde ${i+1}`; refresh(false); });
+    li.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      const a = b.dataset.a;
+      if (a === "up" && i > 0) [state.rounds[i-1], state.rounds[i]] = [state.rounds[i], state.rounds[i-1]];
+      if (a === "down" && i < state.rounds.length-1) [state.rounds[i+1], state.rounds[i]] = [state.rounds[i], state.rounds[i+1]];
+      if (a === "del") state.rounds.splice(i, 1);
+      refresh(true);
+    }));
+    ol.appendChild(li);
+  });
+}
+function renderWarnings(data){
+  const msgs = [];
+  if (!state.colPersona) msgs.push("Keine Spalte mit Personas gefunden. Bitte unter „Persona“ die richtige Spalte wählen.");
+  if (!state.colCode) msgs.push("Keine Spalte mit Codewörtern gefunden. Bitte unter „Codewort“ die richtige Spalte wählen.");
+  data.forEach((d, i) => {
+    const name = esc(state.rounds[i].label), parts = [];
+    if (d.unknown) parts.push(`${d.unknown} Antwort${d.unknown > 1 ? "en" : ""} ohne erkennbare Persona`);
+    if (d.noCode) parts.push(`${d.noCode} ohne Codewort`);
+    if (d.dup) parts.push(`${d.dup} doppelte Codewörter (letzte Antwort zählt)`);
+    if (parts.length) msgs.push(`${name}: ${parts.join(", ")}.`);
+    if (d.people.size > 0 && d.people.size < 5) msgs.push(`${name}: nur ${d.people.size} Antworten. Bei so wenigen Personen lässt sich leichter erraten, wer wo steht – diese Runde lieber nicht veröffentlichen.`);
+  });
+  $("warnings").innerHTML = msgs.map(m => `<div class="warn">${m}</div>`).join("");
+}
+let current = null;
+function refresh(toLast){
+  const has = state.rounds.length > 0;
+  ["setup", "export", "h-prev"].forEach(id => $(id).classList.toggle("hidden", !has));
+  $("reset").classList.toggle("hidden", !has);
+  if (!has){ Tauchgang.clear(); Tauchgang.show(null); current = null; return; }
+  fillSelect($("colCode"), state.colCode, false);
+  fillSelect($("colPersona"), state.colPersona, false);
+  fillSelect($("colRelief"), state.colRelief, true);
+  renderRounds();
+  const {data, model} = buildModel();
+  renderWarnings(data);
+  current = model;
+  Tauchgang.show(model, toLast ? model.rounds.length - 1 : undefined);
+}
+
+/* ---------- Dateien ---------- */
+async function addFiles(fileList){
+  const files = [...fileList].filter(f => /\.(csv|txt)$/i.test(f.name) || f.type.includes("csv") || f.type.startsWith("text/"));
+  if (!files.length){ alert("Bitte CSV-Dateien wählen (in Moodle: Antworten anzeigen → Herunterladen als CSV)."); return; }
+  files.sort((a, b) => a.name.localeCompare(b.name, "de", {numeric: true, sensitivity: "base"}));
+  for (const f of files){
+    const rows = parseCSV(await f.text());
+    if (!rows.length) continue;
+    state.rounds.push({label: `Runde ${state.rounds.length + 1}`, fileName: f.name, headers: rows[0].map(h => h.trim()), rows: rows.slice(1)});
+  }
+  autoDetect();
+  refresh(true);
+}
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { if (!drop.contains(e.target)){ e.preventDefault(); addFiles(e.dataTransfer.files); } });
+$("files").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+$("reset").addEventListener("click", () => { state.rounds = []; state.ids = new Map(); refresh(true); });
+[["colCode", "colCode"], ["colPersona", "colPersona"], ["colRelief", "colRelief"]].forEach(([id, key]) =>
+  $(id).addEventListener("change", e => { state[key] = e.target.value; refresh(false); }));
+
+/* ---------- Export ---------- */
+$("download").addEventListener("click", () => {
+  if (!current) return;
+  const blob = new Blob([JSON.stringify(Tauchgang.toJSON(current), null, 1)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "ergebnisse.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+/* ---------- Beispieldaten ---------- */
+$("demo").addEventListener("click", () => {
+  let s = 20261218; const r = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; };
+  const labels = ["Uli – am Ufer", "Sasha – Kanufahrer", "Aylin – Schnorchlerin", "Malik – Taucher", "Ronja – U-Boot-Kapitänin"];
+  const relief = ["trifft nicht zu", "trifft eher nicht zu", "trifft eher zu", "trifft zu"];
+  const people = [];
+  for (let i = 0; i < 46; i++) people.push({code: "BSP" + i, z: [0,0,0,1,1,1,1,1,2,2,2,3,4][Math.floor(r() * 13)]});
+  state.ids = new Map();
+  state.rounds = ["Runde 1 · Feb.", "Runde 2 · Apr.", "Runde 3 · Jun.", "Runde 4 · Sep."].map((label, k) => {
+    if (k > 0) people.forEach(p => { const x = r(); if (x < 0.34 && p.z < 4) p.z++; else if (x > 0.96 && p.z > 0) p.z--; });
+    const rows = people.filter(() => r() < 0.82).map(p =>
+      [String(Math.floor(r() * 900) + 100), p.code, labels[p.z], relief[Math.min(3, Math.max(0, Math.floor(r() * 2.2 + k * 0.45)))]]);
+    return {label, fileName: "Beispieldaten", headers: ["Antwortnummer", "Dein Codewort", "Welche Persona passt gerade zu dir?", "Fühlst du dich durch die Fobi entlastet?"], rows};
+  });
+  autoDetect();
+  refresh(false);
+});
+
+Tauchgang.mount($("tauchgang"));
+</script>
+</body>
+</html>

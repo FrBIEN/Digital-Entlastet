@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tauchgang – Wie tief taucht unser Kollegium?</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <span class="eyebrow">Fobi-Reihe · Tauchgang</span>
+  <h1>Wie tief taucht unser Kollegium?</h1>
+  <p class="lead">Bei jeder Fobi-Runde ordnen sich alle anonym einer Persona zu – vom Ufer bis ins tiefe Wasser. Hier seht ihr, wie sich das Kollegium von Runde zu Runde bewegt. Jeder Punkt ist eine Person, und jede Persona ist ein guter Ort.</p>
+  <p class="stand hidden" id="stand"></p>
+
+  <div class="notice" id="loading"><p>Ergebnisse werden geladen …</p></div>
+  <div class="notice hidden" id="nodata">
+    <h2>Noch keine Ergebnisse</h2>
+    <p>Nach der ersten Fobi-Runde erscheinen hier die Ergebnisse.</p>
+  </div>
+
+  <div id="tauchgang" class="hidden"></div>
+
+  <details>
+    <summary>Wie wird gerechnet?</summary>
+    <ul>
+      <li><b>Personas:</b> Uli (am Ufer), Sasha (Ersetzung), Aylin (Erweiterung), Malik (Änderung), Ronja (Neubelegung) – angelehnt an das SAMR-Modell.</li>
+      <li><b>Tiefe:</b> Uli = 0, Sasha = 1, Aylin = 2, Malik = 3, Ronja = 4. Die durchschnittliche Tiefe ist der Mittelwert aller Antworten einer Runde.</li>
+      <li><b>Tiefer getaucht seit Start:</b> Personen, die in der gewählten Runde tiefer sind als bei ihrer ersten Teilnahme. Gezählt wird nur, wer mindestens zweimal dabei war.</li>
+      <li><b>Seit der letzten Runde:</b> Nur Personen, die in beiden Runden dabei waren.</li>
+      <li><b>Anonym:</b> Die Zuordnung läuft über ein selbst gebildetes Codewort. Auf dieser Seite gibt es keine Codewörter und keine Namen – nur anonyme Punkte.</li>
+    </ul>
+  </details>
+
+  <footer>Tauchgang · Persona-Fobi</footer>
+</main>
+
+<script src="tauchgang.js"></script>
+<script>
+"use strict";
+(async () => {
+  const box = document.getElementById("tauchgang");
+  Tauchgang.mount(box);
+  try {
+    const res = await fetch("ergebnisse.json", {cache: "no-store"});
+    if (!res.ok) throw new Error("keine Datei");
+    const model = Tauchgang.fromJSON(await res.json());
+    if (!model.rounds.length) throw new Error("leer");
+    document.getElementById("loading").classList.add("hidden");
+    if (model.stand){
+      const d = new Date(model.stand + "T12:00:00");
+      const st = document.getElementById("stand");
+      st.textContent = "Stand: " + d.toLocaleDateString("de-DE", {day: "numeric", month: "long", year: "numeric"});
+      st.classList.remove("hidden");
+    }
+    Tauchgang.show(model, model.rounds.length - 1);
+  } catch (e) {
+    document.getElementById("loading").classList.add("hidden");
+    document.getElementById("nodata").classList.remove("hidden");
+  }
+})();
+</script>
+</body>
+</html>
