@@ -134,6 +134,31 @@ function parseCSV(text){
   return rows;
 }
 
+/* ---------- Moodle-Format aufbereiten ----------
+   Moodle exportiert Multiple-Choice-Fragen als eine Spalte je Antwort:
+   "Q02_Persona->Uli - am Ufer" mit 1 (gewählt) oder 0. Diese Spalten werden
+   hier zu einer Spalte "Persona" mit dem gewählten Antworttext zusammengefasst.
+   Außerdem wird die Nummer "Q01_" vor den Fragen entfernt. */
+function tidyMoodle(headers, rows){
+  const clean = h => h.replace(/^Q\d+_/, "").trim();
+  const out = [], groups = new Map();
+  headers.forEach((h, i) => {
+    const k = h.indexOf("->");
+    if (k > 0){
+      const q = clean(h.slice(0, k)), opt = h.slice(k + 2).trim();
+      if (!groups.has(q)){ groups.set(q, []); out.push({type: "group", name: q}); }
+      groups.get(q).push({i, opt});
+    } else out.push({type: "col", name: clean(h), i});
+  });
+  if (!groups.size) return {headers: headers.map(clean), rows};
+  const picked = v => { const t = String(v || "").trim(); return t !== "" && t !== "0"; };
+  return {
+    headers: out.map(c => c.name),
+    rows: rows.map(row => out.map(c => c.type === "col" ? row[c.i]
+      : groups.get(c.name).filter(o => picked(row[o.i])).map(o => o.opt).join(" | ")))
+  };
+}
+
 /* ---------- Spalten erkennen ---------- */
 const normCode = v => String(v || "").toUpperCase().replace(/[^A-Z0-9ÄÖÜß]/g, "");
 function allHeaders(){
@@ -279,7 +304,7 @@ function renderWarnings(data){
     if (d.noCode) parts.push(`${d.noCode} ohne Codewort`);
     if (d.dup) parts.push(`${d.dup} doppelte Codewörter (letzte Antwort zählt)`);
     if (parts.length) msgs.push(`${name}: ${parts.join(", ")}.`);
-    if (d.people.size > 0 && d.people.size < 5) msgs.push(`${name}: nur ${d.people.size} Antworten. Bei so wenigen Personen lässt sich leichter erraten, wer wo steht – diese Runde lieber nicht veröffentlichen.`);
+    if (d.people.size > 0 && d.people.size < 5) msgs.push(`${name}: nur ${d.people.size} Antwort${d.people.size > 1 ? "en" : ""}. Bei so wenigen Personen lässt sich leichter erraten, wer wo steht – diese Runde lieber nicht veröffentlichen.`);
   });
   $("warnings").innerHTML = msgs.map(m => `<div class="warn">${m}</div>`).join("");
 }
@@ -307,7 +332,8 @@ async function addFiles(fileList){
   for (const f of files){
     const rows = parseCSV(await f.text());
     if (!rows.length) continue;
-    state.rounds.push({label: `Runde ${state.rounds.length + 1}`, fileName: f.name, headers: rows[0].map(h => h.trim()), rows: rows.slice(1)});
+    const t = tidyMoodle(rows[0].map(h => h.trim()), rows.slice(1));
+    state.rounds.push({label: `Runde ${state.rounds.length + 1}`, fileName: f.name, headers: t.headers, rows: t.rows});
   }
   autoDetect();
   refresh(true);
