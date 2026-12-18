@@ -44,7 +44,9 @@ const Tauchgang = (() => {
   function personaIndex(value){
     if (value == null) return -1;
     const v = String(value).toLowerCase();
-    for (let z = 0; z < ZONES.length; z++) if (ZONES[z].keys.some(k => v.includes(k))) return z;
+    // zuerst die Namen (eindeutig), dann die übrigen Stichwörter
+    for (let z = 0; z < ZONES.length; z++) if (new RegExp("\\b" + ZONES[z].keys[0] + "\\b").test(v)) return z;
+    for (let z = 0; z < ZONES.length; z++) if (ZONES[z].keys.slice(1).some(k => v.includes(k))) return z;
     return -1;
   }
 
